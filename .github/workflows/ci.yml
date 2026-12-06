@@ -1,0 +1,53 @@
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    name: Build, Test & Package (win-x64)
+    runs-on: windows-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Verify PowerShell scripts with PSScriptAnalyzer (if installed)
+        shell: powershell
+        run: |
+          if (Get-Module -ListAvailable -Name PSScriptAnalyzer) {
+            $issues = Invoke-ScriptAnalyzer -Path .\engine, .\scripts -Recurse -Severity Error
+            if ($issues) { $issues | Format-Table -AutoSize; throw "PSScriptAnalyzer reported errors." }
+          } else {
+            Write-Host "PSScriptAnalyzer not installed on runner; AST parse checks will still run."
+          }
+
+      - name: Build Windows Fluid and run tests
+        shell: powershell
+        run: |
+          .\scripts\build.ps1 -Architecture x64 -RunTests
+
+      - name: Verify docs/OPTIMIZATIONS.md is up to date
+        shell: powershell
+        run: |
+          $before = Get-Content -LiteralPath .\docs\OPTIMIZATIONS.md -Raw
+          .\scripts\generate-docs.ps1
+          $after = Get-Content -LiteralPath .\docs\OPTIMIZATIONS.md -Raw
+          if ($before -ne $after) {
+            throw "docs/OPTIMIZATIONS.md is out of date. Run .\scripts\generate-docs.ps1 and commit the result."
+          }
+
+      - name: Validate release package generation
+        shell: powershell
+        run: |
+          .\scripts\package.ps1 -Architecture x64 -SkipBuild
