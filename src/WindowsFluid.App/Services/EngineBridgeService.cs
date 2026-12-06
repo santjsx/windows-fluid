@@ -555,7 +555,7 @@ namespace WindowsFluid.Services
                 string scriptPath = Path.Combine(EngineRoot, "Optimize.ps1");
                 if (!File.Exists(scriptPath))
                     throw new FileNotFoundException("Could not locate Optimize.ps1.", scriptPath);
-                var argList = new List<string> { "-Profile", safeProfile, "-NonInteractive" };
+                var argList = new List<string> { "-Profile", safeProfile, "-NonInteractive", "-AutoEnableRestorePoint" };
                 if (includeConditional) argList.Add("-IncludeConditional");
                 if (!string.IsNullOrEmpty(flickerMode) && flickerMode != "None")
                 {
@@ -595,8 +595,16 @@ namespace WindowsFluid.Services
                 else
                 {
                     if (onProgress != null) onProgress("Checking system compatibility", "Running", "Waiting for Windows administrator approval...");
+                    DateTime startedUtc = DateTime.UtcNow.AddSeconds(-2);
                     int code = await RunElevatedPowerShellAsync(scriptPath, argList.ToArray(), ct);
-                    if (code != 0) throw new InvalidOperationException("Optimisation did not complete (exit code " + code + "). Review the latest log in Changes & History.");
+                    if (code != 0)
+                    {
+                        string detail = ExtractLatestLogError("optimize_", startedUtc);
+                        string message = string.IsNullOrEmpty(detail)
+                            ? "Optimisation did not complete (exit code " + code + "). Review the latest log in Changes & History."
+                            : "Optimisation did not complete: " + detail;
+                        throw new InvalidOperationException(message);
+                    }
                     return true;
                 }
             }
@@ -626,8 +634,16 @@ namespace WindowsFluid.Services
                     await RunPowerShellProcessAsync(scriptPath, args.ToArray(), false, null, ct);
                     return true;
                 }
+                DateTime startedUtc = DateTime.UtcNow.AddSeconds(-2);
                 int code = await RunElevatedPowerShellAsync(scriptPath, args.ToArray(), ct);
-                if (code != 0) throw new InvalidOperationException("Restore did not complete (exit code " + code + ").");
+                if (code != 0)
+                {
+                    string detail = ExtractLatestLogError("restore_", startedUtc);
+                    string message = string.IsNullOrEmpty(detail)
+                        ? "Restore did not complete (exit code " + code + ")."
+                        : "Restore did not complete: " + detail;
+                    throw new InvalidOperationException(message);
+                }
                 return true;
             }
             finally { _opLock.Release(); }
@@ -781,6 +797,29 @@ namespace WindowsFluid.Services
                     return await tcs.Task;
                 }
             }
+        }
+
+        private string ExtractLatestLogError(string filePrefix, DateTime sinceUtc)
+        {
+            try
+            {
+                if (!Directory.Exists(LogsDir)) return null;
+                var newest = Directory.GetFiles(LogsDir, filePrefix + "*.log")
+                    .Select(p => new FileInfo(p))
+                    .Where(fi => fi.LastWriteTimeUtc >= sinceUtc)
+                    .OrderByDescending(fi => fi.LastWriteTimeUtc)
+                    .FirstOrDefault();
+                if (newest == null) return null;
+                string[] lines = File.ReadAllLines(newest.FullName, Encoding.UTF8);
+                for (int i = lines.Length - 1; i >= 0; i--)
+                {
+                    int idx = lines[i].IndexOf("[ERROR]", StringComparison.OrdinalIgnoreCase);
+                    if (idx >= 0)
+                        return lines[i].Substring(idx + 7).Trim();
+                }
+            }
+            catch { }
+            return null;
         }
 
         private static string QuoteArg(string a)
