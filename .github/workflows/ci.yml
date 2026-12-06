@@ -26,7 +26,9 @@ jobs:
         shell: powershell
         run: |
           if (Get-Module -ListAvailable -Name PSScriptAnalyzer) {
-            $issues = Invoke-ScriptAnalyzer -Path .\engine, .\scripts -Recurse -Severity Error
+            $issues = foreach ($dir in @('.\engine', '.\scripts', '.\tests')) {
+              Invoke-ScriptAnalyzer -Path $dir -Recurse -Severity Error
+            }
             if ($issues) { $issues | Format-Table -AutoSize; throw "PSScriptAnalyzer reported errors." }
           } else {
             Write-Host "PSScriptAnalyzer not installed on runner; AST parse checks will still run."
