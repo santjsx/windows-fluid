@@ -1,0 +1,43 @@
+{
+  "id": "low-spec",
+  "name": "Low-Spec Optimization",
+  "description": "Tailored for 4-8 GB RAM, Celeron/Pentium/4-core, or HDD/eMMC laptops: reduces shader/blur contention while preserving crisp ClearType and clean UI.",
+  "power": {
+    "schemeGuid": "381b4222-f694-41f0-9685-ff5bb260df2e",
+    "schemeName": "Balanced (Low-Spec)",
+    "settings": [
+      { "subgroup": "SUB_PROCESSOR", "setting": "PROCTHROTTLEMIN", "ac": 5, "dc": 5, "description": "Minimum processor state (%)" },
+      { "subgroup": "SUB_PROCESSOR", "setting": "PROCTHROTTLEMAX", "ac": 100, "dc": 100, "description": "Maximum processor state (%)" },
+      { "subgroup": "SUB_PCIEXPRESS", "setting": "ASPM", "ac": 1, "dc": 2, "description": "PCIe ASPM" }
+    ]
+  },
+  "registry": [
+    { "id": "ui.dragFull", "category": "UI", "classification": "SafeToOptimize", "signOutRecommended": true, "path": "HKCU:\\Control Panel\\Desktop", "name": "DragFullWindows", "type": "String", "value": "1", "description": "Preserve smooth window dragging" },
+    { "id": "ui.menuDelay", "category": "UI", "classification": "SafeToOptimize", "signOutRecommended": true, "path": "HKCU:\\Control Panel\\Desktop", "name": "MenuShowDelay", "type": "String", "value": "100", "description": "Snappy 100 ms menu delay" },
+    { "id": "ui.fontSmooth", "category": "UI", "classification": "SafeToOptimize", "signOutRecommended": false, "path": "HKCU:\\Control Panel\\Desktop", "name": "FontSmoothing", "type": "String", "value": "2", "description": "Preserve font smoothing" },
+    { "id": "ui.clearType", "category": "UI", "classification": "SafeToOptimize", "signOutRecommended": false, "path": "HKCU:\\Control Panel\\Desktop", "name": "FontSmoothingType", "type": "DWord", "value": 2, "description": "Preserve ClearType" },
+    { "id": "ui.minAnimate", "category": "UI", "classification": "SafeToOptimize", "signOutRecommended": true, "path": "HKCU:\\Control Panel\\Desktop\\WindowMetrics", "name": "MinAnimate", "type": "String", "value": "1", "description": "Keep smooth minimize/maximize transitions" },
+    { "id": "ui.visualFx", "category": "UI", "classification": "SafeToOptimize", "signOutRecommended": true, "path": "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\VisualEffects", "name": "VisualFXSetting", "type": "DWord", "value": 3, "description": "Custom lightweight visual effects" },
+    { "id": "ui.listviewAlpha", "category": "UI", "classification": "SafeToOptimize", "signOutRecommended": true, "path": "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "name": "ListviewAlphaSelect", "type": "DWord", "value": 0, "description": "Reduce low-end iGPU blending overhead" },
+    { "id": "ui.transparency", "category": "UI", "classification": "Optional", "signOutRecommended": false, "path": "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", "name": "EnableTransparency", "type": "DWord", "value": 0, "description": "Disable heavy Mica/Acrylic blur on constrained iGPUs" },
+    { "id": "shell.syncBanner", "category": "WindowsShell", "classification": "SafeToOptimize", "signOutRecommended": false, "path": "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "name": "ShowSyncProviderNotifications", "type": "DWord", "value": 0, "description": "Disable promotional sync banners" },
+    { "id": "bg.cdmAllowed", "category": "Background", "classification": "SafeToOptimize", "signOutRecommended": false, "path": "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "name": "ContentDeliveryAllowed", "type": "DWord", "value": 0, "description": "Disable promotional content delivery" },
+    { "id": "bg.oemApps", "category": "Background", "classification": "SafeToOptimize", "signOutRecommended": false, "path": "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "name": "OemPreInstalledAppsEnabled", "type": "DWord", "value": 0, "description": "Disable OEM promotional app suggestions" },
+    { "id": "bg.preApps", "category": "Background", "classification": "SafeToOptimize", "signOutRecommended": false, "path": "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "name": "PreInstalledAppsEnabled", "type": "DWord", "value": 0, "description": "Disable pre-installed consumer suggestions" },
+    { "id": "bg.silentApps", "category": "Background", "classification": "SafeToOptimize", "signOutRecommended": false, "path": "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "name": "SilentInstalledAppsEnabled", "type": "DWord", "value": 0, "description": "Prevent silent promotional app installs" },
+    { "id": "bg.softLanding", "category": "Background", "classification": "SafeToOptimize", "signOutRecommended": false, "path": "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager", "name": "SoftLandingEnabled", "type": "DWord", "value": 0, "description": "Disable Windows feature tip popups" }
+  ],
+  "services": [
+    { "id": "svc.sysmain", "category": "Services", "name": "SysMain", "classification": "SafeToOptimize", "startupType": "Automatic", "targetState": "Running", "description": "Enable SysMain unless low-RAM HDD (auto-skipped by Compatibility.psm1)" }
+  ],
+  "conditional": {
+    "scheduledTasks": [
+      { "pathPrefix": "\\SoftLanding\\", "category": "Tasks", "classification": "PotentiallyUnnecessary", "targetState": "Disabled", "description": "Disable SoftLanding promotional suggestion tasks" },
+      { "pathPrefix": "\\GoogleUserPEH\\", "category": "Tasks", "classification": "PotentiallyUnnecessary", "targetState": "Disabled", "description": "Disable Google Platform Experience Helper tasks" }
+    ],
+    "startupRunValues": [
+      { "path": "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run", "namePattern": "^MicrosoftEdgeAutoLaunch_", "category": "Startup", "classification": "PotentiallyUnnecessary", "description": "Remove Edge auto-launch at sign-in" },
+      { "path": "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run", "namePattern": "^GoogleChromeAutoLaunch_", "category": "Startup", "classification": "PotentiallyUnnecessary", "description": "Remove Chrome auto-launch at sign-in" }
+    ]
+  }
+}
