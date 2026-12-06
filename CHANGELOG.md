@@ -2,6 +2,15 @@
 
 All notable changes to Windows Fluid will be documented in this file.
 
+## [1.0.1] - 2026-12-06
+
+### Fixed
+- Automatically enable System Protection on the OS drive and restore disabled `vss` / `swprv` service startup types to `Manual` when creating a safety Restore Point from the GUI (`-AutoEnableRestorePoint`), while continuing to block bypasses when Group Policy (`DisableSR` / `DisableConfig`) forbids System Restore.
+- Surface the underlying `[ERROR]` log reason directly in the UI when an elevated `Optimize.ps1` or `Restore.ps1` run fails.
+
+### Maintenance
+- Updated GitHub Actions workflows (`actions/checkout` `v7.0.1`, `softprops/action-gh-release` `v3.0.5`) and verified per-directory `PSScriptAnalyzer` checks in CI.
+
 ## [1.0.0] - 2026-12-06
 
 ### Added

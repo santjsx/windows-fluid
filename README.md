@@ -35,14 +35,14 @@ Windows Fluid checks your laptop, identifies possible performance issues, explai
 
 Download the latest portable archive from [GitHub Releases](https://github.com/santjsx/windows-fluid/releases/latest):
 
-- **Windows x64 (`WindowsFluid-v1.0.0-win-x64.zip`)** — Verified portable build for Intel and AMD Windows 11 laptops.
+- **Windows x64 (`WindowsFluid-v1.0.1-win-x64.zip`)** — Verified portable build for Intel and AMD Windows 11 laptops.
 - **SHA-256 verification:** Compare your downloaded ZIP against `SHA256SUMS.txt` attached to the release.
 
 *(Windows ARM64 builds are not published yet because ARM64 hardware verification has not been completed.)*
 
 ## Getting Started
 
-1. Download `WindowsFluid-v1.0.0-win-x64.zip`.
+1. Download `WindowsFluid-v1.0.1-win-x64.zip`.
 2. Extract the folder to a location of your choice.
 3. Open `WindowsFluid.exe`.
 4. Click **Scan my laptop**.
