@@ -91,6 +91,69 @@ Assert-True ((Select-SmartProfileId -SystemProfile $simUltraAc) -eq 'balanced') 
 $win10Check = Test-Windows11Compatibility -OsInfo ([pscustomobject]@{ IsWindows11 = $false; Caption = 'Windows 10'; BuildNumber = 19045 })
 Assert-True (-not $win10Check.Compatible) '[SIMULATED] Windows 10 build 19045 rejected safely'
 
+# [SIMULATED] System Restore error classification and AutoEnableRestorePoint behavior
+$disabledErr = $null
+try { throw ([System.InvalidOperationException]::new('This command cannot be run due to the following error: the service cannot be started because it is disabled or does not have enabled devices associated with it.')) } catch { $disabledErr = $_ }
+Assert-True (Test-SystemRestoreDisabledError -ErrorRecord $disabledErr) '[SIMULATED] Disabled System Restore error classified accurately'
+
+$safetyMod = Get-Module Safety
+$srTestResults = & $safetyMod {
+    $resNoAuto = $false
+    $resAutoRepair = $false
+    $resPolicyBlock = $false
+
+    $script:enableCalled = 0
+    $script:setServiceCalled = New-Object System.Collections.Generic.List[string]
+    $script:cpAttempt = 0
+    $script:policyBlockedMock = $false
+
+    function Test-SystemRestorePolicyBlocked { return $script:policyBlockedMock }
+    function Checkpoint-Computer {
+        param($Description, $RestorePointType)
+        $script:cpAttempt++
+        if ($script:cpAttempt -eq 1 -or -not $script:repaired) {
+            throw ([System.InvalidOperationException]::new('the service cannot be started because it is disabled or does not have enabled devices associated with it.'))
+        }
+    }
+    function Enable-ComputerRestore {
+        param($Drive)
+        $script:enableCalled++
+        $script:repaired = $true
+    }
+    function Get-Service {
+        param([string[]]$Name)
+        return @($Name | ForEach-Object { [pscustomobject]@{ Name = $_; StartType = 'Disabled' } })
+    }
+    function Set-Service {
+        param([string]$Name, [string]$StartupType)
+        $script:setServiceCalled.Add("${Name}:${StartupType}")
+    }
+
+    try {
+        # 1. NonInteractive without AutoEnableRestorePoint refuses cleanly with guidance
+        $script:repaired = $false; $script:cpAttempt = 0; $script:enableCalled = 0; $script:setServiceCalled.Clear()
+        $r1 = Initialize-RestorePointSafety -Description 'Test' -NonInteractive
+        $resNoAuto = (-not $r1.Success -and $r1.Message -match 'Create a restore point' -and $script:enableCalled -eq 0)
+
+        # 2. NonInteractive with AutoEnableRestorePoint repairs disabled services + enables protection + succeeds
+        $script:repaired = $false; $script:cpAttempt = 0; $script:enableCalled = 0; $script:setServiceCalled.Clear()
+        $r2 = Initialize-RestorePointSafety -Description 'Test' -NonInteractive -AutoEnableRestorePoint
+        $resAutoRepair = ($r2.Success -and $script:enableCalled -eq 1 -and ($script:setServiceCalled -contains 'vss:Manual') -and ($script:setServiceCalled -contains 'swprv:Manual'))
+
+        # 3. Group Policy block aborts without calling Enable-ComputerRestore or Set-Service
+        $script:policyBlockedMock = $true; $script:repaired = $false; $script:cpAttempt = 0; $script:enableCalled = 0; $script:setServiceCalled.Clear()
+        $r3 = Initialize-RestorePointSafety -Description 'Test' -NonInteractive -AutoEnableRestorePoint
+        $resPolicyBlock = (-not $r3.Success -and $r3.Message -match 'Group Policy' -and $script:enableCalled -eq 0 -and $script:setServiceCalled.Count -eq 0)
+    } finally {
+        Remove-Item function:\Test-SystemRestorePolicyBlocked, function:\Checkpoint-Computer, function:\Enable-ComputerRestore, function:\Get-Service, function:\Set-Service -ErrorAction SilentlyContinue
+    }
+
+    return [pscustomobject]@{ NoAuto = $resNoAuto; AutoRepair = $resAutoRepair; PolicyBlock = $resPolicyBlock }
+}
+Assert-True $srTestResults.NoAuto '[SIMULATED] NonInteractive without -AutoEnableRestorePoint returns guidance without enabling'
+Assert-True $srTestResults.AutoRepair '[SIMULATED] -AutoEnableRestorePoint repairs disabled VSS/swprv, enables System Protection, and retries'
+Assert-True $srTestResults.PolicyBlock '[SIMULATED] System Restore Group Policy block prevents auto-enable bypass'
+
 # 4. [ISOLATED] Atomic JSON overwrite & baseline backup preservation across repeated runs
 $sandbox = Join-Path $env:TEMP ("wuo_test_" + [guid]::NewGuid().ToString('N'))
 [void][IO.Directory]::CreateDirectory($sandbox)

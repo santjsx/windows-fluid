@@ -94,11 +94,35 @@ function Test-Windows11Compatibility {
     return [pscustomobject]@{ Compatible = $true; Reason = "Supported Windows 11 build $($OsInfo.BuildNumber)." }
 }
 
+function Test-SystemRestoreDisabledError {
+    param($ErrorRecord)
+    if ($null -eq $ErrorRecord) { return $false }
+    $msgs = @($ErrorRecord.Exception.Message)
+    if ($ErrorRecord.Exception.InnerException) { $msgs += $ErrorRecord.Exception.InnerException.Message }
+    $joined = ($msgs -join ' ')
+    $hr = 0
+    try { $hr = [int]$ErrorRecord.Exception.HResult } catch { }
+    # 0x80070422 (-2147023838) = ERROR_SERVICE_DISABLED; 0x81000203 (-2130705917) = SR not enabled
+    if ($hr -in @(-2147023838, -2130705917)) { return $true }
+    return ($joined -match 'disabled|enabled devices|0x80070422|0x81000203|\b1058\b')
+}
+
+function Test-SystemRestorePolicyBlocked {
+    param([string]$PolicyPath = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows NT\SystemRestore')
+    if (-not (Test-Path -LiteralPath $PolicyPath)) { return $false }
+    try {
+        $pol = Get-ItemProperty -LiteralPath $PolicyPath -ErrorAction Stop
+        if ($pol.DisableSR -eq 1 -or $pol.DisableConfig -eq 1) { return $true }
+    } catch { }
+    return $false
+}
+
 function Initialize-RestorePointSafety {
     param(
         [Parameter(Mandatory)][string]$Description,
         [string]$LogFile,
-        [switch]$NonInteractive
+        [switch]$NonInteractive,
+        [switch]$AutoEnableRestorePoint
     )
     Write-UniversalLog 'Creating System Restore Point before persistent modifications...' 'INFO' $LogFile
     try {
@@ -106,13 +130,34 @@ function Initialize-RestorePointSafety {
         Write-UniversalLog 'System Restore Point created (or verified within 24h cooldown).' 'OK' $LogFile
         return [pscustomobject]@{ Success = $true; Message = 'Restore point ready.' }
     } catch {
-        $msg = $_.Exception.Message
-        if (-not $NonInteractive -and $msg -match 'disabled|enabled devices|0x80070422') {
-            Write-UniversalLog "System Protection appears disabled on $env:SystemDrive\ ($msg)" 'WARN' $LogFile
-            $ans = Read-Host "Enable System Protection on $env:SystemDrive\ and retry restore point creation? (y/N)"
-            if ($ans -match '^(y|yes)$') {
+        $err = $_
+        $msg = $err.Exception.Message
+        if (Test-SystemRestoreDisabledError -ErrorRecord $err) {
+            if (Test-SystemRestorePolicyBlocked) {
+                $polMsg = 'System Restore is disabled by organisation/Group Policy (DisableSR/DisableConfig). Persistent changes cannot proceed safely.'
+                Write-UniversalLog "System Restore Point creation failed: $polMsg ($msg)" 'ERROR' $LogFile
+                return [pscustomobject]@{ Success = $false; Message = $polMsg }
+            }
+
+            $shouldEnable = [bool]$AutoEnableRestorePoint
+            if (-not $shouldEnable -and -not $NonInteractive) {
+                Write-UniversalLog "System Protection appears disabled on $env:SystemDrive\ ($msg)" 'WARN' $LogFile
+                $ans = Read-Host "Enable System Protection on $env:SystemDrive\ and retry restore point creation? (y/N)"
+                $shouldEnable = ($ans -match '^(y|yes)$')
+            }
+
+            if ($shouldEnable) {
+                Write-UniversalLog "System Protection or Volume Shadow Copy appears disabled on $env:SystemDrive\. Enabling required protection..." 'WARN' $LogFile
                 try {
+                    foreach ($svcName in @('vss', 'swprv')) {
+                        $svc = Get-Service -Name $svcName -ErrorAction SilentlyContinue
+                        if ($svc -and $svc.StartType -eq 'Disabled') {
+                            Set-Service -Name $svcName -StartupType Manual -ErrorAction Stop
+                            Write-UniversalLog "Changed prerequisite service '$svcName' startup type from Disabled to Manual." 'INFO' $LogFile
+                        }
+                    }
                     Enable-ComputerRestore -Drive "$env:SystemDrive\" -ErrorAction Stop
+                    Start-Sleep -Seconds 1
                     Checkpoint-Computer -Description $Description -RestorePointType 'MODIFY_SETTINGS' -ErrorAction Stop
                     Write-UniversalLog "Enabled System Protection on $env:SystemDrive\ and created System Restore Point." 'OK' $LogFile
                     return [pscustomobject]@{ Success = $true; Message = 'System Protection enabled and restore point created.' }
@@ -120,6 +165,10 @@ function Initialize-RestorePointSafety {
                     $msg = $_.Exception.Message
                 }
             }
+
+            $guidance = "$msg To fix manually, search Windows for 'Create a restore point', choose Configure on $env:SystemDrive\, and turn on System protection (ensure Volume Shadow Copy service is Manual, not Disabled)."
+            Write-UniversalLog "System Restore Point creation failed: $guidance" 'ERROR' $LogFile
+            return [pscustomobject]@{ Success = $false; Message = $guidance }
         }
         Write-UniversalLog "System Restore Point creation failed: $msg" 'ERROR' $LogFile
         return [pscustomobject]@{ Success = $false; Message = $msg }
@@ -189,5 +238,5 @@ function Set-RegistryEntrySafe {
 }
 
 Export-ModuleMember -Function Get-UniversalPaths, Write-UniversalLog, Save-UniversalJson, Read-UniversalJson,
-    Test-IsElevated, Test-Windows11Compatibility, Initialize-RestorePointSafety,
-    Get-RegistryEntrySnapshot, Set-RegistryEntrySafe
+    Test-IsElevated, Test-Windows11Compatibility, Test-SystemRestoreDisabledError, Test-SystemRestorePolicyBlocked,
+    Initialize-RestorePointSafety, Get-RegistryEntrySnapshot, Set-RegistryEntrySafe

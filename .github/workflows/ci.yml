@@ -20,13 +20,15 @@ jobs:
     runs-on: windows-latest
     steps:
       - name: Check out repository
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Verify PowerShell scripts with PSScriptAnalyzer (if installed)
         shell: powershell
         run: |
           if (Get-Module -ListAvailable -Name PSScriptAnalyzer) {
-            $issues = Invoke-ScriptAnalyzer -Path .\engine, .\scripts -Recurse -Severity Error
+            $issues = foreach ($dir in @('.\engine', '.\scripts', '.\tests')) {
+              Invoke-ScriptAnalyzer -Path $dir -Recurse -Severity Error
+            }
             if ($issues) { $issues | Format-Table -AutoSize; throw "PSScriptAnalyzer reported errors." }
           } else {
             Write-Host "PSScriptAnalyzer not installed on runner; AST parse checks will still run."

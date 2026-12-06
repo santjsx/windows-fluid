@@ -20,7 +20,8 @@ param(
 
     [string[]]$SelectedIds,
 
-    [switch]$NonInteractive
+    [switch]$NonInteractive,
+    [switch]$AutoEnableRestorePoint
 )
 
 $ErrorActionPreference = 'Stop'
@@ -211,7 +212,7 @@ if ($approveConditional) {
 
 Write-FluidProgress -Step 'Checking system compatibility' -Status 'Done' -Detail "$($plannedEntries.Count) changes approved"
 Write-FluidProgress -Step 'Creating a restore point' -Status 'Running' -Detail 'Windows System Restore'
-$rp = Initialize-RestorePointSafety -Description "Windows-Universal-Optimizer ($Profile)" -LogFile $logFile -NonInteractive:$NonInteractive
+$rp = Initialize-RestorePointSafety -Description "Windows-Universal-Optimizer ($Profile)" -LogFile $logFile -NonInteractive:$NonInteractive -AutoEnableRestorePoint:$AutoEnableRestorePoint
 if (-not $rp.Success) {
     Write-FluidProgress -Step 'Creating a restore point' -Status 'Failed' -Detail $rp.Message
     throw "Restore point failed ($($rp.Message)). Aborting persistent changes per safety policy."
